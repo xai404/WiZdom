@@ -1,11 +1,10 @@
+
 import { useState } from 'react';
 import { Check, ChevronDown, Lock, MessageSquareText, Send, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../context/AuthContext';
 import type { JourneyRemark, JourneyStage, JourneyStageStatus, JourneySubstep } from '../../types';
 
-// Pending is the common case, so it renders in neutral grey in this tab
-// (step header + sub-step dropdowns) — colour is kept for real movement.
 const PENDING_QUIET = { dot: 'bg-slate-300', text: 'text-slate-500' };
 
 const STATUS_META: Record<
@@ -67,21 +66,35 @@ const relativeTime = (iso: string | null) => {
 
 interface JourneyTabProps {
   journey: JourneyStage[];
-  // Sets one sub-step's status (`substepKey` = JourneySubstep.key).
   onStatusChange: (substepKey: string, status: string) => Promise<void>;
-  // Adds / deletes a step remark (stored on the step, NOT sent to the chat).
   onAddRemark: (title: string, text: string) => Promise<void>;
   onDeleteRemark: (remarkId: string) => Promise<void>;
-  // Closed accounts reject journey writes server-side (adminJourneyController)
-  // too — this just disables the controls so nobody hits save and gets a 403.
   isClosed: boolean;
 }
 
-// Compact accordion: one header row per step, only the current step (first
-// one not yet completed) open by default so the tab isn't a wall of controls.
-const JourneyTab = ({ journey, onStatusChange, onAddRemark, onDeleteRemark, isClosed }: JourneyTabProps) => {
+const JourneyTab = ({
+  journey,
+  onStatusChange,
+  onAddRemark,
+  onDeleteRemark,
+  isClosed,
+}: JourneyTabProps) => {
+  const { user } = useAuth();
+
+  const designation = String(user?.designation || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  const canUpdateStatus =
+    ['super_admin', 'admin', 'co_admin'].includes(user?.role || '') ||
+    ['department head', 'hod'].includes(designation);
+
   const currentIndex = journey.findIndex((s) => s.status !== 'completed');
-  const [open, setOpen] = useState<Set<string>>(() => new Set(currentIndex >= 0 ? [journey[currentIndex].title] : []));
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(currentIndex >= 0 ? [journey[currentIndex].title] : [])
+  );
   const doneCount = journey.filter((s) => s.status === 'completed').length;
 
   const toggle = (title: string) =>
@@ -124,6 +137,7 @@ const JourneyTab = ({ journey, onStatusChange, onAddRemark, onDeleteRemark, isCl
             </div>
           </div>
         )}
+
         {journey.map((stage, index) => (
           <StepSection
             key={stage.title}
@@ -136,6 +150,7 @@ const JourneyTab = ({ journey, onStatusChange, onAddRemark, onDeleteRemark, isCl
             onAddRemark={onAddRemark}
             onDeleteRemark={onDeleteRemark}
             isClosed={isClosed}
+            canUpdateStatus={canUpdateStatus}
           />
         ))}
       </div>
@@ -153,6 +168,7 @@ const StepSection = ({
   onAddRemark,
   onDeleteRemark,
   isClosed,
+  canUpdateStatus,
 }: {
   stage: JourneyStage;
   index: number;
@@ -163,11 +179,18 @@ const StepSection = ({
   onAddRemark: (title: string, text: string) => Promise<void>;
   onDeleteRemark: (remarkId: string) => Promise<void>;
   isClosed: boolean;
+  canUpdateStatus: boolean;
 }) => {
-  const meta = stage.status === 'pending' ? { ...STATUS_META.pending, ...PENDING_QUIET } : STATUS_META[stage.status];
+  const meta =
+    stage.status === 'pending'
+      ? { ...STATUS_META.pending, ...PENDING_QUIET }
+      : STATUS_META[stage.status];
+
   const done = stage.substeps.filter((s) => s.tone === 'completed').length;
+
   const remarkCount =
-    (stage.remarks?.length ?? 0) + stage.substeps.reduce((n, sub) => n + (sub.remarks?.length ?? 0), 0);
+    (stage.remarks?.length ?? 0) +
+    stage.substeps.reduce((n, sub) => n + (sub.remarks?.length ?? 0), 0);
 
   return (
     <section className="border-b border-slate-100 last:border-b-0">
@@ -189,21 +212,34 @@ const StepSection = ({
         >
           {stage.status === 'completed' ? <Check size={13} strokeWidth={3} /> : index + 1}
         </span>
+
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium text-slate-800">{stage.title}</span>
+          <span className="block truncate text-sm font-medium text-slate-800">
+            {stage.title}
+          </span>
           <span className="block truncate text-[11px] text-slate-400">
             {done}/{stage.substeps.length} done
             {remarkCount > 0 && ` · ${remarkCount} remark${remarkCount === 1 ? '' : 's'}`}
             {stage.updatedAt && ` · ${relativeTime(stage.updatedAt)}`}
           </span>
         </span>
-        <span className={clsx('hidden shrink-0 items-center gap-1.5 text-xs font-medium min-[420px]:flex', meta.text)}>
+
+        <span
+          className={clsx(
+            'hidden shrink-0 items-center gap-1.5 text-xs font-medium min-[420px]:flex',
+            meta.text
+          )}
+        >
           <span className={clsx('h-1.5 w-1.5 rounded-full', meta.dot)} />
           {meta.label}
         </span>
+
         <ChevronDown
           size={16}
-          className={clsx('shrink-0 text-slate-300 transition-transform', isOpen && 'rotate-180')}
+          className={clsx(
+            'shrink-0 text-slate-300 transition-transform',
+            isOpen && 'rotate-180'
+          )}
         />
       </button>
 
@@ -218,9 +254,11 @@ const StepSection = ({
                 onAddRemark={onAddRemark}
                 onDeleteRemark={onDeleteRemark}
                 isClosed={isClosed}
+                canUpdateStatus={canUpdateStatus}
               />
             ))}
           </div>
+
           <RemarksPanel
             target={stage.title}
             remarks={stage.remarks ?? []}
@@ -241,20 +279,27 @@ const SubstepRow = ({
   onAddRemark,
   onDeleteRemark,
   isClosed,
+  canUpdateStatus,
 }: {
   substep: JourneySubstep;
   onStatusChange: (substepKey: string, status: string) => Promise<void>;
   onAddRemark: (title: string, text: string) => Promise<void>;
   onDeleteRemark: (remarkId: string) => Promise<void>;
   isClosed: boolean;
+  canUpdateStatus: boolean;
 }) => {
   const [saving, setSaving] = useState(false);
   const remarks = substep.remarks ?? [];
   const [showRemarks, setShowRemarks] = useState(false);
-  const meta = substep.tone === 'pending' ? { ...STATUS_META.pending, ...PENDING_QUIET } : STATUS_META[substep.tone];
+
+  const meta =
+    substep.tone === 'pending'
+      ? { ...STATUS_META.pending, ...PENDING_QUIET }
+      : STATUS_META[substep.tone];
 
   const handleStatus = async (status: string) => {
-    if (status === substep.status || saving) return;
+    if (status === substep.status || saving || !canUpdateStatus) return;
+
     setSaving(true);
     try {
       await onStatusChange(substep.key, status);
@@ -268,25 +313,36 @@ const SubstepRow = ({
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-slate-700">{substep.title}</p>
-          {substep.updatedAt && <p className="text-[11px] text-slate-400">{relativeTime(substep.updatedAt)}</p>}
+          {substep.updatedAt && (
+            <p className="text-[11px] text-slate-400">
+              {relativeTime(substep.updatedAt)}
+            </p>
+          )}
         </div>
+
         <div className="flex shrink-0 items-center gap-1">
           {(remarks.length > 0 || !isClosed) && (
             <button
               type="button"
               onClick={() => setShowRemarks((v) => !v)}
               aria-expanded={showRemarks}
-              title={remarks.length ? `${remarks.length} remark${remarks.length === 1 ? '' : 's'}` : 'Add a remark'}
+              title={
+                remarks.length
+                  ? `${remarks.length} remark${remarks.length === 1 ? '' : 's'}`
+                  : 'Add a remark'
+              }
               className={clsx(
                 'flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition hover:bg-slate-100',
-                showRemarks || remarks.length ? 'text-brand-600' : 'text-slate-300 hover:text-slate-500'
+                showRemarks || remarks.length
+                  ? 'text-brand-600'
+                  : 'text-slate-300 hover:text-slate-500'
               )}
             >
               <MessageSquareText size={13} />
               {remarks.length > 0 && remarks.length}
             </button>
           )}
-          {/* Status dropdown — coloured dot + label, no box until hovered. */}
+
           <div className="relative">
             <span
               className={clsx(
@@ -294,9 +350,10 @@ const SubstepRow = ({
                 meta.dot
               )}
             />
+
             <select
               value={substep.status}
-              disabled={saving || isClosed}
+              disabled={saving || isClosed || !canUpdateStatus}
               onChange={(e) => handleStatus(e.target.value)}
               aria-label={`${substep.title} status`}
               className={clsx(
@@ -311,6 +368,7 @@ const SubstepRow = ({
                 </option>
               ))}
             </select>
+
             <ChevronDown
               size={12}
               className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -318,6 +376,7 @@ const SubstepRow = ({
           </div>
         </div>
       </div>
+
       {showRemarks && (
         <div className="mb-1 mt-1.5">
           <RemarksPanel
@@ -334,9 +393,7 @@ const SubstepRow = ({
   );
 };
 
-// A remark thread for one step or sub-step (`target` = step title or
-// sub-step key). Any staff member can add to it; each remark shows who
-// wrote it. Delete: its author, or an admin.
+// Any staff member can add remarks. Delete: its author, or an admin.
 const RemarksPanel = ({
   target,
   remarks,
@@ -356,6 +413,7 @@ const RemarksPanel = ({
 }) => {
   const { user } = useAuth();
   const isPrivileged = user?.role === 'super_admin' || user?.role === 'admin';
+
   const [showRemarks, setShowRemarks] = useState(alwaysOpen || remarks.length > 0);
   const [draft, setDraft] = useState('');
   const [adding, setAdding] = useState(false);
@@ -363,6 +421,7 @@ const RemarksPanel = ({
 
   const handleAddRemark = async () => {
     if (!draft.trim() || adding) return;
+
     setAdding(true);
     try {
       await onAddRemark(target, draft.trim());
@@ -374,7 +433,9 @@ const RemarksPanel = ({
 
   const handleDeleteRemark = async (remark: JourneyRemark) => {
     if (!remark._id || deletingId) return;
+
     if (!window.confirm('Delete this remark? The student will no longer see it.')) return;
+
     setDeletingId(remark._id);
     try {
       await onDeleteRemark(remark._id);
@@ -385,6 +446,7 @@ const RemarksPanel = ({
 
   if (!showRemarks) {
     if (isClosed && remarks.length === 0) return null;
+
     return (
       <button
         type="button"
@@ -399,18 +461,27 @@ const RemarksPanel = ({
 
   return (
     <div className="space-y-2">
-      {hint && <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">{hint}</p>}
+      {hint && (
+        <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+          {hint}
+        </p>
+      )}
 
       {remarks.map((remark) => {
-        const canDelete = !isClosed && (isPrivileged || remark.byId === user?.id);
+        const canDelete =
+          !isClosed && (isPrivileged || remark.byId === user?.id);
+
         return (
           <div key={remark._id} className="group border-l-2 border-slate-200 py-0.5 pl-3">
             <div className="flex items-start justify-between gap-2">
               <p className="min-w-0 text-[11px] text-slate-400">
-                <span className="font-semibold text-slate-600">{remark.byName || 'Staff'}</span>
+                <span className="font-semibold text-slate-600">
+                  {remark.byName || 'Staff'}
+                </span>
                 {remark.byRole && ` · ${remark.byRole}`}
                 {remark.createdAt && ` · ${relativeTime(remark.createdAt)}`}
               </p>
+
               {canDelete && (
                 <button
                   type="button"
@@ -423,6 +494,7 @@ const RemarksPanel = ({
                 </button>
               )}
             </div>
+
             <p className="mt-0.5 whitespace-pre-line break-words text-sm leading-relaxed text-slate-600">
               {remark.text}
             </p>
@@ -445,6 +517,7 @@ const RemarksPanel = ({
             placeholder="Write a remark…"
             className="min-w-0 flex-1 resize-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-100"
           />
+
           <button
             type="button"
             onClick={handleAddRemark}

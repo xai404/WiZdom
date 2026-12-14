@@ -5,6 +5,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  designation?: string;
   phone?: string;
   profilePicture?: string | null;
   createdAt: string;
