@@ -2,14 +2,14 @@ require('dotenv').config();
 const connectDB = require('../config/db');
 const mongoose = require('mongoose');
 
-// One-off, idempotent migration for the department taxonomy change to
-// Application / Editing / Loan and Forex / Admin / Visa:
-//   Finance      -> Loan and Forex
-//   Counselling  -> Admin (Counselling department removed)
-// Run this BEFORE (or right after) deploying the updated Employee.js —
-// Employee.department, Message.department and Student.responsibleDepartment
-// are enum-validated, so a doc still holding an old value fails its next
-// save. Operates on raw collections; safe to re-run.
+// One-off, idempotent migration for the department taxonomy:
+// Application / Editing / Loan and Forex / Partner and Relation / Admin / Visa
+//
+// Finance      -> Loan and Forex
+// Counselling  -> Admin
+//
+// Partner and Relation is a newly added department, so no data migration
+// is required for it.
 const RENAMES = [
   ['Finance', 'Loan and Forex'],
   ['Counselling', 'Admin'],

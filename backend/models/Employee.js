@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { isStrongPassword, PASSWORD_POLICY_MESSAGE } = require('../utils/passwordPolicy');
 
-const DEPARTMENTS = ['Application', 'Editing', 'Loan and Forex', 'Admin', 'Visa'];
+const DEPARTMENTS = ['Application', 'Editing', 'Loan and Forex', 'Partner and Relation','Admin', 'Visa'];
 
 const employeeSchema = new mongoose.Schema(
   {

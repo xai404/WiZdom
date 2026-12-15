@@ -7,7 +7,7 @@ const { JOURNEY_STEPS, JOURNEY_STAGES, SUBSTEP_BY_KEY, stepForStageTag } = requi
 const { createNotification } = require('../utils/notify');
 const { resolveAccount } = require('../utils/resolveAccount');
 const { emitProgressUpdate } = require('../socket');
-
+const Employee = require('../models/Employee');
 // @desc    Get a student's journey (same shape studentJourneyController
 //          returns to the student themselves — reused so the Admin Panel's
 //          Journey tab and the Student App never drift apart).
@@ -43,7 +43,25 @@ async function pushStepToStudent(student, title) {
 //          sub-step's own options (constants/journeyStages.js).
 // @route   PATCH /api/students/:id/journey
 // @access  Private/SuperAdmin
+async function canUpdateJourneyStatus(user) {
+  if (['super_admin', 'admin', 'co_admin'].includes(user.role)) {
+    return true;
+  }
+
+  const employee = await Employee.findById(user.id).select('designation');
+
+  const designation = String(employee?.designation || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+  return ['department head', 'hod'].includes(designation);
+}
 const updateStudentJourneyStage = asyncHandler(async (req, res) => {
+  if (!(await canUpdateJourneyStatus(req.user))) {
+    throw new ApiError(403, 'You do not have permission to update journey status');
+  }
   const { title, status } = req.body;
 
   const substep = SUBSTEP_BY_KEY.get(title);
