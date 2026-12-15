@@ -17,6 +17,7 @@ const DEPARTMENT_OPTIONS = [
   { label: 'Application', value: 'Application' },
   { label: 'Editing', value: 'Editing' },
   { label: 'Loan and Forex', value: 'Loan and Forex' },
+  { label: 'Partner and Relation', value: 'Partner and Relation' },
   { label: 'Admin', value: 'Admin' },
   { label: 'Visa', value: 'Visa' },
 ] as const;

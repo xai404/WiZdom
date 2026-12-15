@@ -27,7 +27,7 @@ export interface DashboardStats {
   waitingStudents?: WaitingStudent[];
 }
 
-export const EMPLOYEE_DEPARTMENTS = ['Application', 'Editing', 'Loan and Forex', 'Admin', 'Visa'] as const;
+export const EMPLOYEE_DEPARTMENTS = ['Application', 'Editing', 'Loan and Forex', 'Partner and Relation' ,'Admin', 'Visa'] as const;
 export type EmployeeDepartment = (typeof EMPLOYEE_DEPARTMENTS)[number];
 
 export type EmployeeRole = 'admin' | 'manager' | 'staff' | 'co_admin';
